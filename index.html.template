@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaim 支出履歴</title>
+<style>
+:root {
+    color-scheme: light;
+    --ink: #1f2b27;
+    --muted: #718079;
+    --line: #dce5df;
+    --accent: #187a63;
+    --accent-soft: #e6f4ee;
+    --paper: #f3f6f3;
+    --panel: #fff;
+    --danger: #bd574b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); font-family: "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif; }
+button, select { font: inherit; }
+button { cursor: pointer; }
+.app { min-height: 100vh; }
+.topbar { position: sticky; top: 0; z-index: 5; padding: 14px 22px 12px; background: rgba(255,255,255,.97); border-bottom: 1px solid var(--line); box-shadow: 0 2px 8px #18352b0b; }
+.heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; max-width: 1600px; margin: 0 auto 12px; }
+h1 { margin: 0; font-size: 1.35rem; letter-spacing: .03em; }
+.source { color: var(--muted); font-size: .78rem; }
+.period-toolbar { display: flex; align-items: center; flex-wrap: nowrap; column-gap: 100px; row-gap: 12px; max-width: 1600px; margin: 0 auto; overflow-x: auto; }
+.period-tabs, .period-nav { display: flex; align-items: center; gap: 8px; margin: 0; }
+.period-tabs { flex: 0 0 auto; }
+.period-button, .nav-button, .small-button, .view-button { border: 1px solid var(--line); border-radius: 7px; color: var(--ink); background: #fff; }
+.period-button { padding: 7px 20px; font-weight: 700; }
+.period-button.active, .view-button.active { border-color: var(--accent); color: #fff; background: var(--accent); }
+.period-nav { min-height: 36px; gap: 12px; }
+.nav-button { flex: 0 0 36px; width: 36px; height: 34px; font-size: 1.2rem; }
+.period-nav select { box-sizing: border-box; flex: 0 0 auto; height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+.period-nav .year-select { flex-basis: 100px; width: 100px; }
+.period-nav .month-select { flex-basis: 72px; width: 72px; }
+.layout { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 20px; max-width: 1600px; margin: 0 auto; padding: 20px 22px 30px; }
+.sidebar { align-self: start; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.side-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.side-heading h2 { margin: 0; font-size: .98rem; }
+.small-button { padding: 4px 8px; color: var(--muted); font-size: .75rem; }
+.filter-list { display: grid; align-content: start; gap: 6px; max-height: 48vh; overflow: auto; }
+.filter-group { display: grid; gap: 4px; }
+.subcategory-list { display: grid; gap: 4px; }
+.filter-option { display: flex; align-items: center; gap: 7px; font-size: .82rem; cursor: pointer; }
+.filter-option.category-option { font-weight: 700; }
+.filter-option.subcategory-option { margin-left: 20px; color: #53625a; font-size: .78rem; font-weight: 400; }
+.subcategory-heading { margin-left: 20px; color: var(--muted); font-size: .68rem; }
+.filter-option input { accent-color: var(--accent); }
+.filter-option input:disabled { cursor: not-allowed; }
+.filter-count { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.filter-divider { height: 1px; margin: 16px 0; background: var(--line); }
+.view-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.view-button { padding: 7px 5px; font-size: .83rem; }
+.main-panel { min-width: 0; }
+.summary-row { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 0 0 12px; }
+.summary-label { color: var(--muted); font-size: .82rem; }
+.summary-total { margin-top: 2px; font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 750; letter-spacing: -.025em; }
+.summary-total small { margin-left: 5px; color: var(--muted); font-size: .82rem; font-weight: 500; }
+.results-count { color: var(--muted); font-size: .82rem; }
+.content-card { min-height: 300px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 24px #18352b08; }
+.table-wrap { overflow: auto; max-height: calc(100vh - 260px); }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.month-table { min-width: 480px; }
+.aggregate-table { min-width: 420px; }
+th, td { padding: 2px 8px; border-bottom: 1px solid #e8eee9; line-height: 1.1; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+thead th { position: sticky; top: 0; z-index: 1; background: #f7faf8; color: #53625a; font-size: .76rem; font-weight: 700; }
+.column-resizer { position: absolute; top: 0; right: -9px; bottom: 0; z-index: 2; width: 18px; cursor: col-resize; touch-action: none; }
+.column-resizer.column-resizer-left { right: auto; left: -9px; }
+.column-resizer::after { position: absolute; top: 0; left: 8px; width: 1px; height: 100%; background: #cbd6ce; content: ""; }
+.column-resizer:hover::after, .column-resizer:focus-visible::after { background: var(--accent); }
+.column-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+tbody td { font-size: .78rem; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fbf8; }
+.numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.date-cell, .amount-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.category-line { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 2px; }
+.tag { display: inline-block; padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); color: #256c58; font-size: .72rem; }
+.subtag { display: inline-block; padding: 1px 6px; border: 1px solid #e4e9e5; border-radius: 99px; color: #5e6b64; font-size: .72rem; }
+.shop-button, .memo-button { padding: 0; border: 0; color: #176f5a; background: transparent; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.shop-button { font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.memo-button { margin-left: 8px; font-size: .72rem; }
+.item-count { display: inline-block; margin-left: 6px; color: var(--muted); font-size: .7rem; font-weight: 400; }
+.bar-cell { min-width: 150px; }
+.bar-track { height: 10px; overflow: hidden; border-radius: 99px; background: #edf2ee; }
+.bar-fill { height: 100%; min-width: 2px; border-radius: inherit; background: var(--accent); }
+.chart-area { padding: 15px 18px 22px; overflow: auto; }
+.chart { display: block; min-width: 700px; width: 100%; height: 420px; }
+.chart text { fill: #52635a; font-family: inherit; font-size: 11px; }
+.chart .grid-line { stroke: #e5ece7; stroke-width: 1; }
+.chart .axis-line { stroke: #cbd6ce; stroke-width: 1; }
+.chart .data-bar { fill: #279276; }
+.chart .data-bar:hover { fill: #145d4b; }
+.chart .value-label { fill: #23332c; font-size: 10px; font-weight: 600; }
+.empty-state { padding: 44px 20px; color: var(--muted); text-align: center; }
+.empty-state strong { display: block; margin-bottom: 5px; color: var(--ink); }
+.footer { max-width: 1600px; margin: 0 auto; padding: 0 22px 20px; color: var(--muted); font-size: .76rem; }
+@media (max-width: 800px) {
+    .topbar { padding: 12px; }
+    .heading { align-items: start; }
+    .layout { grid-template-columns: 1fr; gap: 12px; padding: 12px; }
+    .sidebar { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px 14px; }
+    .side-heading { grid-column: 1 / -1; margin: 0; }
+    .filter-list { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); max-height: 180px; }
+    .filter-divider { display: none; }
+    .view-switch { grid-column: 1 / -1; max-width: 300px; }
+    .table-wrap { max-height: none; }
+    th, td { padding: 2px 6px; }
+    .footer { padding: 0 12px 18px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+    <header class="topbar">
+        <div class="heading">
+            <h1>Zaim 支出履歴</h1>
+            <span class="source" id="source-name"></span>
+        </div>
+        <div class="period-toolbar">
+            <nav class="period-tabs" aria-label="表示期間">
+                <button type="button" class="period-button" data-period="all">通期</button>
+                <button type="button" class="period-button" data-period="year">年</button>
+                <button type="button" class="period-button" data-period="month">月</button>
+            </nav>
+            <div class="period-nav" id="period-nav" aria-label="期間移動"></div>
+        </div>
+    </header>
+    <div class="layout">
+        <aside class="sidebar" aria-label="表示設定">
+            <div class="side-heading">
+                <h2>項目フィルター</h2>
+                <span>
+                    <button class="small-button" id="select-all" type="button">すべて</button>
+                    <button class="small-button" id="select-none" type="button">解除</button>
+                </span>
+            </div>
+            <div class="filter-list" id="category-filters"></div>
+            <div class="filter-divider"></div>
+            <div class="view-switch" role="group" aria-label="表示形式">
+                <button class="view-button active" type="button" data-view="table">表</button>
+                <button class="view-button" type="button" data-view="chart">グラフ</button>
+            </div>
+        </aside>
+        <main class="main-panel">
+            <div class="summary-row">
+                <div>
+                    <div class="summary-label" id="summary-label"></div>
+                    <div class="summary-total" id="summary-total"></div>
+                </div>
+                <div class="results-count" id="results-count"></div>
+            </div>
+            <section class="content-card" id="results" aria-live="polite"></section>
+        </main>
+    </div>
+    <footer class="footer">月表示では、同じ日に同じお店で購入した記録をまとめています。お店をクリックすると明細ウィンドウが開きます。ブラウザーの設定により、ポップアップを許可してください。</footer>
+</div>
+<script>
+const zaimData = /*__ZAIM_DATA__*/;
+const transactions = zaimData.transactions;
+const years = [...new Set(transactions.map(item => item.date.slice(0, 4)))].sort();
+const months = [...new Set(transactions.map(item => item.date.slice(0, 7)))].sort();
+const FOOD_CATEGORY = '食費';
+const FOOD_SUBCATEGORY_ORDER = ['食料品', '朝ご飯', '昼ご飯', '晩ご飯'];
+const categories = [...new Set(transactions.map(item => item.category))]
+    .sort((a, b) => a === FOOD_CATEGORY ? -1 : b === FOOD_CATEGORY ? 1 : a.localeCompare(b, 'ja'));
+const foodSubcategories = [...new Set(transactions
+    .filter(item => item.category === FOOD_CATEGORY)
+    .map(item => item.subcategory))]
+    .sort((a, b) => {
+        const orderA = FOOD_SUBCATEGORY_ORDER.indexOf(a);
+        const orderB = FOOD_SUBCATEGORY_ORDER.indexOf(b);
+        if (orderA === -1 && orderB === -1) return a.localeCompare(b, 'ja');
+        if (orderA === -1) return 1;
+        if (orderB === -1) return -1;
+        return orderA - orderB;
+    });
+const PREFERENCES_KEY = 'zaim-history.preferences.v1';
+const DEFAULT_COLUMN_WIDTHS = {
+    month: [12, 34, 38, 16],
+    aggregate: [18, 28, 54]
+};
+const MIN_TABLE_WIDTHS = { month: 480, aggregate: 420 };
+const MIN_COLUMN_WIDTH = 48;
+
+function loadPreferences() {
+    let rawPreferences;
+    try {
+        rawPreferences = localStorage.getItem(PREFERENCES_KEY);
+    } catch (error) {
+        console.warn('表示設定を読み込めませんでした。ブラウザーのローカルストレージを確認してください。', error);
+        return null;
+    }
+    if (!rawPreferences) return null;
+
+    try {
+        const preferences = JSON.parse(rawPreferences);
+        if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) {
+            console.warn('保存された表示設定の形式が正しくありません。初期設定を使用します。');
+            return null;
+        }
+        return preferences;
+    } catch (error) {
+        console.warn('保存された表示設定を読み取れませんでした。初期設定を使用します。', error);
+        return null;
+    }
+}
+
+function restoreColumnWidths(savedWidths, defaults) {
+    if (!Array.isArray(savedWidths) || savedWidths.length !== defaults.length
+        || savedWidths.some(width => typeof width !== 'number' || !Number.isFinite(width) || width <= 0)) {
+        return defaults.slice();
+    }
+    const total = savedWidths.reduce((sum, width) => sum + width, 0);
+    if (!Number.isFinite(total) || total <= 0) return defaults.slice();
+    const widths = savedWidths.map(width => width / total * 100);
+    return widths.every(width => width >= 0.1) ? widths : defaults.slice();
+}
+
+function restoreTableWidthOffset(offset) {
+    if (typeof offset !== 'number' || !Number.isFinite(offset)) return 0;
+    return Math.min(2000, Math.max(-2000, offset));
+}
+
+const savedPreferences = loadPreferences();
+const columnWidths = {
+    month: restoreColumnWidths(savedPreferences && savedPreferences.monthColumnWidths, DEFAULT_COLUMN_WIDTHS.month),
+    aggregate: restoreColumnWidths(savedPreferences && savedPreferences.aggregateColumnWidths, DEFAULT_COLUMN_WIDTHS.aggregate)
+};
+const tableWidthOffsets = {
+    month: restoreTableWidthOffset(savedPreferences && savedPreferences.monthTableWidthOffset),
+    aggregate: restoreTableWidthOffset(savedPreferences && savedPreferences.aggregateTableWidthOffset)
+};
+const savedYear = savedPreferences && years.includes(savedPreferences.year)
+    ? savedPreferences.year
+    : years[years.length - 1];
+const savedMonth = savedPreferences && months.includes(savedPreferences.month)
+    ? savedPreferences.month
+    : null;
+const savedPeriod = savedPreferences && ['all', 'year', 'month'].includes(savedPreferences.period)
+    ? savedPreferences.period
+    : 'month';
+const initialYear = savedPeriod === 'month' && savedMonth
+    ? savedMonth.slice(0, 4)
+    : savedYear;
+const monthsInInitialYear = months.filter(month => month.startsWith(`${initialYear}-`));
+const initialMonth = savedPeriod === 'month' && savedMonth
+    ? savedMonth
+    : (savedMonth && monthsInInitialYear.find(month => month.slice(5, 7) === savedMonth.slice(5, 7)))
+        || monthsInInitialYear[monthsInInitialYear.length - 1]
+        || months[months.length - 1];
+const selectedCategories = new Set(
+    savedPreferences && Array.isArray(savedPreferences.selectedCategories)
+        ? savedPreferences.selectedCategories.filter(category => categories.includes(category))
+        : categories
+);
+const selectedFoodSubcategories = new Set(
+    savedPreferences && Array.isArray(savedPreferences.selectedFoodSubcategories)
+        ? savedPreferences.selectedFoodSubcategories.filter(subcategory => foodSubcategories.includes(subcategory))
+        : foodSubcategories
+);
+if (selectedFoodSubcategories.size > 0) selectedCategories.add(FOOD_CATEGORY);
+else selectedCategories.delete(FOOD_CATEGORY);
+const state = {
+    period: savedPeriod,
+    year: initialYear,
+    month: initialMonth,
+    view: savedPreferences && ['table', 'chart'].includes(savedPreferences.view)
+        ? savedPreferences.view
+        : 'table'
+};
+const yen = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 });
+const monthNames = Array.from({ length: 12 }, (_, index) => `${index + 1}月`);
+
+function savePreferences() {
+    const preferences = {
+        period: state.period,
+        year: state.year,
+        month: state.month,
+        view: state.view,
+        selectedCategories: categories.filter(category => selectedCategories.has(category)),
+        selectedFoodSubcategories: foodSubcategories.filter(subcategory => selectedFoodSubcategories.has(subcategory)),
+        monthColumnWidths: columnWidths.month,
+        aggregateColumnWidths: columnWidths.aggregate,
+        monthTableWidthOffset: tableWidthOffsets.month,
+        aggregateTableWidthOffset: tableWidthOffsets.aggregate
+    };
+    try {
+        localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+    } catch (error) {
+        console.warn('表示設定を保存できませんでした。ブラウザーのローカルストレージを確認してください。', error);
+    }
+}
+
+function filteredTransactions() {
+    return transactions.filter(item => selectedCategories.has(item.category)
+        && (item.category !== FOOD_CATEGORY || selectedFoodSubcategories.has(item.subcategory)));
+}
+
+function currentTransactions() {
+    const filtered = filteredTransactions();
+    if (state.period === 'year') return filtered.filter(item => item.date.startsWith(state.year));
+    if (state.period === 'month') return filtered.filter(item => item.date.startsWith(state.month));
+    return filtered;
+}
+
+function setYear(year) {
+    state.year = year;
+    const monthsInYear = months.filter(month => month.startsWith(`${year}-`));
+    const currentMonthNumber = state.month.slice(5, 7);
+    state.month = monthsInYear.find(month => month.slice(5, 7) === currentMonthNumber) || monthsInYear[0];
+}
+
+function formatPeriod() {
+    if (state.period === 'all') return '通期';
+    if (state.period === 'year') return `${state.year}年`;
+    return `${state.month.replace('-', '年')}月`;
+}
+
+function renderNavigation() {
+    document.querySelectorAll('.period-button').forEach(button => {
+        const active = button.dataset.period === state.period;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    const nav = document.getElementById('period-nav');
+    if (state.period === 'all') {
+        nav.innerHTML = '';
+        return;
+    }
+
+    const available = state.period === 'year' ? years : months;
+    const current = state.period === 'year' ? state.year : state.month;
+    const position = available.indexOf(current);
+    const options = state.period === 'year'
+        ? years.map(year => `<option value="${year}"${year === state.year ? ' selected' : ''}>${year}年</option>`).join('')
+        : '';
+    const monthOptions = months
+        .filter(month => month.startsWith(`${state.year}-`))
+        .map(month => {
+            const monthNumber = Number(month.slice(5, 7));
+            return `<option value="${month}"${month === state.month ? ' selected' : ''}>${monthNames[monthNumber - 1]}</option>`;
+        }).join('');
+    const selectors = state.period === 'year'
+        ? `<select class="year-select" id="period-select" aria-label="年">${options}</select>`
+        : `<select class="year-select" id="month-year-select" aria-label="年">${years.map(year => `<option value="${year}"${year === state.year ? ' selected' : ''}>${year}年</option>`).join('')}</select>
+        <select class="month-select" id="period-select" aria-label="月">${monthOptions}</select>`;
+
+    nav.innerHTML = `<button type="button" class="nav-button" data-step="-1" aria-label="前へ"${position === 0 ? ' disabled' : ''}>‹</button>
+        ${selectors}
+        <button type="button" class="nav-button" data-step="1" aria-label="次へ"${position === available.length - 1 ? ' disabled' : ''}>›</button>`;
+}
+
+function renderFilters() {
+    const categoryOption = category => {
+        const count = transactions.filter(item => item.category === category).length;
+        return `<label class="filter-option category-option"><input type="checkbox" data-filter-type="category" data-category="${escapeHtml(category)}"${selectedCategories.has(category) ? ' checked' : ''}><span>${escapeHtml(category)}</span><span class="filter-count">${count}</span></label>`;
+    };
+    const foodCount = transactions.filter(item => item.category === FOOD_CATEGORY).length;
+    const foodFilters = foodSubcategories.map(subcategory => {
+        const count = transactions.filter(item => item.category === FOOD_CATEGORY && item.subcategory === subcategory).length;
+        return `<label class="filter-option subcategory-option"><input type="checkbox" data-filter-type="subcategory" data-subcategory="${escapeHtml(subcategory)}"${selectedFoodSubcategories.has(subcategory) ? ' checked' : ''}><span>${escapeHtml(subcategory)}</span><span class="filter-count">${count}</span></label>`;
+    }).join('');
+    const otherCategories = categories.filter(category => category !== FOOD_CATEGORY).map(categoryOption).join('');
+    document.getElementById('category-filters').innerHTML = `${categories.includes(FOOD_CATEGORY)
+        ? `<div class="filter-group"><label class="filter-option category-option"><input type="checkbox" data-filter-type="category" data-category="${FOOD_CATEGORY}"${selectedCategories.has(FOOD_CATEGORY) ? ' checked' : ''}><span>${FOOD_CATEGORY}</span><span class="filter-count">${foodCount}</span></label><span class="subcategory-heading">カテゴリの内訳</span><div class="subcategory-list">${foodFilters}</div></div>`
+        : ''}${otherCategories}`;
+    const foodCheckbox = document.querySelector('#category-filters input[data-filter-type="category"][data-category="食費"]');
+    if (foodCheckbox) {
+        const selectedCount = foodSubcategories.filter(subcategory => selectedFoodSubcategories.has(subcategory)).length;
+        foodCheckbox.indeterminate = selectedCount > 0 && selectedCount < foodSubcategories.length;
+    }
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+}
+
+function getGroups(items) {
+    const groups = new Map();
+    for (const item of items) {
+        const key = `${item.date}\u0000${item.shop}`;
+        if (!groups.has(key)) groups.set(key, { date: item.date, shop: item.shop, items: [], total: 0 });
+        const group = groups.get(key);
+        group.items.push(item);
+        group.total += item.amount;
+    }
+    return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date) || a.shop.localeCompare(b.shop, 'ja'));
+}
+
+function categorySummary(items) {
+    const totals = new Map();
+    for (const item of items) {
+        const key = `${item.category}\u0000${item.subcategory}`;
+        totals.set(key, (totals.get(key) || 0) + item.amount);
+    }
+    return [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ja')).map(([key, amount]) => {
+        const [category, subcategory] = key.split('\u0000');
+        return `<span class="category-line"><span class="tag">${escapeHtml(category)}</span><span class="subtag">${escapeHtml(subcategory)}</span><span>${yen.format(amount)}</span></span>`;
+    }).join('');
+}
+
+function itemHtml(item) {
+    return `<tr>
+        <td>${escapeHtml(item.category)}<span class="item-count">${escapeHtml(item.subcategory)}</span></td>
+        <td>${escapeHtml(item.item)}</td>
+        <td>${item.memo ? `<button type="button" class="memo-button" data-memo="${escapeHtml(item.memo)}">メモを見る</button>` : ''}</td>
+        <td class="numeric">${yen.format(item.amount)}</td>
+    </tr>`;
+}
+
+function openWindow(title, content) {
+    const popup = window.open('', '_blank', 'popup,width=760,height=650,resizable=yes,scrollbars=yes');
+    if (!popup) {
+        alert('別ウィンドウを開けませんでした。ブラウザーでポップアップを許可してください。');
+        return;
+    }
+    popup.document.open();
+    popup.document.write(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
+        <style>body{margin:0;padding:24px;color:#1f2b27;background:#f3f6f3;font-family:"Yu Gothic UI","Yu Gothic",Meiryo,sans-serif}main{max-width:900px;margin:auto;padding:20px;border:1px solid #dce5df;border-radius:10px;background:white}h1{margin:0 0 5px;font-size:1.35rem}.meta{margin:0 0 18px;color:#718079;font-size:.88rem}table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #e8eee9;text-align:left;vertical-align:top}th{background:#f7faf8;color:#53625a;font-size:.8rem}td{font-size:.88rem}.amount{text-align:right;white-space:nowrap}button{padding:0;border:0;color:#176f5a;background:none;text-decoration:underline;cursor:pointer}.total{text-align:right;font-size:1.1rem;font-weight:bold;margin-top:16px}</style>
+        </head><body><main>${content}</main><script>document.addEventListener('click',event=>{const button=event.target.closest('[data-memo]');if(button)alert(button.dataset.memo)})<\/script></body></html>`);
+    popup.document.close();
+}
+
+function openGroup(group) {
+    const title = `${group.date} ${group.shop}`;
+    const rows = group.items.map(itemHtml).join('');
+    const content = `<h1>${escapeHtml(group.shop)}</h1><p class="meta">${escapeHtml(group.date)} ・ ${group.items.length}品</p>
+        <table><thead><tr><th>カテゴリ / 内訳</th><th>品目</th><th>メモ</th><th class="amount">金額</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="total">合計 ${yen.format(group.total)}</div>`;
+    openWindow(title, content);
+}
+
+function openMemo(memo) {
+    openWindow('メモ', `<h1>メモ</h1><p>${escapeHtml(memo).replace(/\r?\n/g, '<br>')}</p>`);
+}
+
+function applyColumnWidths(table, type) {
+    table.querySelectorAll('colgroup col').forEach((column, index) => {
+        column.style.width = `${columnWidths[type][index]}%`;
+    });
+}
+
+function applyTableLayout(table, type) {
+    const naturalWidth = Math.max(MIN_TABLE_WIDTHS[type], table.parentElement.clientWidth);
+    table.style.width = `${Math.max(MIN_TABLE_WIDTHS[type], naturalWidth + tableWidthOffsets[type])}px`;
+    applyColumnWidths(table, type);
+}
+
+function resizeColumnPair(table, type, index, deltaPercent, startingWidths) {
+    const widths = columnWidths[type];
+    const baseWidths = startingWidths || widths;
+    const pairTotal = baseWidths[index] + baseWidths[index + 1];
+    const minimumPercent = MIN_COLUMN_WIDTH / table.getBoundingClientRect().width * 100;
+    const firstWidth = Math.min(pairTotal - minimumPercent, Math.max(minimumPercent, baseWidths[index] + deltaPercent));
+    widths[index] = firstWidth;
+    widths[index + 1] = pairTotal - firstWidth;
+    applyColumnWidths(table, type);
+}
+
+function resizeTrailingColumnBoundary(table, index, deltaPixels, startingWidths, startingTableWidth, naturalTableWidth) {
+    const pixelWidths = startingWidths.map(width => width * startingTableWidth / 100);
+    const minimumDelta = Math.max(
+        MIN_TABLE_WIDTHS.month - startingTableWidth,
+        MIN_COLUMN_WIDTH - pixelWidths[index]
+    );
+    const appliedDelta = Math.max(minimumDelta, deltaPixels);
+    const newTableWidth = startingTableWidth + appliedDelta;
+    pixelWidths[index] += appliedDelta;
+    columnWidths.month = pixelWidths.map(width => width / newTableWidth * 100);
+    table.style.width = `${newTableWidth}px`;
+    tableWidthOffsets.month = newTableWidth - naturalTableWidth;
+    applyColumnWidths(table, 'month');
+}
+
+function renderMonthTable(items) {
+    const groups = getGroups(items);
+    if (!groups.length) return emptyState();
+    const rows = groups.map((group, index) => {
+        const memoCount = group.items.filter(item => item.memo).length;
+        return `<tr>
+            <td class="date-cell">${escapeHtml(group.date)}</td>
+            <td>${categorySummary(group.items)}</td>
+            <td><button type="button" class="shop-button" data-group="${index}">${escapeHtml(group.shop)}</button><span class="item-count">${group.items.length}品</span>
+                ${memoCount ? `<button type="button" class="memo-button" data-group-memos="${index}">メモ ${memoCount}件</button>` : ''}</td>
+            <td class="numeric">${yen.format(group.total)}</td>
+        </tr>`;
+    }).join('');
+    document.getElementById('results').innerHTML = `<div class="table-wrap"><table class="month-table"><colgroup>${columnWidths.month.map(width => `<col style="width:${width}%">`).join('')}</colgroup><thead><tr><th>日付<span class="column-resizer" data-column-index="0" role="separator" aria-orientation="vertical" aria-label="日付列の幅を変更" tabindex="0"></span></th><th>カテゴリ / 内訳<span class="column-resizer" data-column-index="1" role="separator" aria-orientation="vertical" aria-label="カテゴリ列の幅を変更" tabindex="0"></span></th><th>お店・明細</th><th class="numeric">合計金額<span class="column-resizer column-resizer-left" data-column-index="2" role="separator" aria-orientation="vertical" aria-label="金額列の幅を変更" tabindex="0"></span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    applyTableLayout(document.querySelector('.month-table'), 'month');
+    document.querySelectorAll('[data-group]').forEach(button => button.addEventListener('click', () => openGroup(groups[Number(button.dataset.group)])));
+    document.querySelectorAll('[data-group-memos]').forEach(button => button.addEventListener('click', () => {
+        const group = groups[Number(button.dataset.groupMemos)];
+        const memos = group.items.filter(item => item.memo);
+        const content = `<h1>メモ</h1><p class="meta">${escapeHtml(group.date)} ・ ${escapeHtml(group.shop)}</p><ul>${memos.map(item => `<li>${escapeHtml(item.item)}: ${escapeHtml(item.memo)}</li>`).join('')}</ul>`;
+        openWindow('メモ', content);
+    }));
+}
+
+function aggregate(items, keyFunction) {
+    const sums = new Map();
+    for (const item of items) {
+        const key = keyFunction(item);
+        sums.set(key, (sums.get(key) || 0) + item.amount);
+    }
+    return sums;
+}
+
+function timeSeries(items) {
+    if (state.period === 'year') {
+        const series = Array.from({ length: 12 }, (_, index) => {
+            const key = `${state.year}-${String(index + 1).padStart(2, '0')}`;
+            return { key, label: `${index + 1}月`, amount: 0 };
+        });
+        for (const item of items) series[Number(item.date.slice(5, 7)) - 1].amount += item.amount;
+        return series;
+    }
+    if (state.period === 'month') {
+        const [year, month] = state.month.split('-').map(Number);
+        const count = new Date(year, month, 0).getDate();
+        const series = Array.from({ length: count }, (_, index) => ({
+            key: `${state.month}-${String(index + 1).padStart(2, '0')}`,
+            label: `${index + 1}日`,
+            amount: 0
+        }));
+        for (const item of items) series[Number(item.date.slice(8, 10)) - 1].amount += item.amount;
+        return series;
+    }
+    const sums = aggregate(items, item => item.date.slice(0, 4));
+    return years.map(year => ({ key: year, label: `${year}年`, amount: sums.get(year) || 0 }));
+}
+
+function renderAggregateTable(items) {
+    const series = timeSeries(items);
+    const anyActivity = series.some(point => point.amount !== 0);
+    if (!anyActivity) return emptyState();
+    const maximum = Math.max(1, ...series.map(point => point.amount));
+    const rows = series.map(point => `<tr><td>${escapeHtml(point.label)}</td><td class="numeric">${yen.format(point.amount)}</td><td class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0, point.amount / maximum * 100)}%"></div></div></td></tr>`).join('');
+    document.getElementById('results').innerHTML = `<div class="table-wrap"><table class="aggregate-table"><colgroup>${columnWidths.aggregate.map(width => `<col style="width:${width}%">`).join('')}</colgroup><thead><tr><th>${state.period === 'year' ? '月' : '年'}<span class="column-resizer" data-column-index="0" role="separator" aria-orientation="vertical" aria-label="期間列の幅を変更" tabindex="0"></span></th><th class="numeric">合計金額<span class="column-resizer" data-column-index="1" role="separator" aria-orientation="vertical" aria-label="金額列の幅を変更" tabindex="0"></span></th><th>比率</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    applyTableLayout(document.querySelector('.aggregate-table'), 'aggregate');
+}
+
+function renderChart(items) {
+    const series = timeSeries(items);
+    if (!series.some(point => point.amount !== 0)) return emptyState();
+    const width = Math.max(700, series.length * (state.period === 'month' ? 32 : 75));
+    const height = 420;
+    const margin = { top: 28, right: 24, bottom: 60, left: 88 };
+    const chartWidth = width - margin.left - margin.right;
+    const chartHeight = height - margin.top - margin.bottom;
+    const maximum = Math.max(1, ...series.map(point => point.amount));
+    const tickStep = Math.max(1, Math.ceil(maximum / 4 / 1000) * 1000);
+    const topValue = Math.ceil(maximum / tickStep) * tickStep || 1;
+    const grid = Array.from({ length: 5 }, (_, index) => {
+        const value = topValue - (topValue / 4) * index;
+        const y = margin.top + (chartHeight / 4) * index;
+        return `<line class="grid-line" x1="${margin.left}" y1="${y}" x2="${width - margin.right}" y2="${y}"></line><text x="${margin.left - 10}" y="${y + 4}" text-anchor="end">${yen.format(value)}</text>`;
+    }).join('');
+    const slot = chartWidth / series.length;
+    const barWidth = Math.max(4, Math.min(42, slot * .64));
+    const bars = series.map((point, index) => {
+        const x = margin.left + slot * index + (slot - barWidth) / 2;
+        const barHeight = Math.max(0, point.amount / topValue * chartHeight);
+        const y = margin.top + chartHeight - barHeight;
+        const labelEvery = series.length > 24 ? 5 : series.length > 12 ? 2 : 1;
+        const tick = index % labelEvery === 0 || index === series.length - 1;
+        const valueLabel = series.length <= 12 && point.amount ? `<text class="value-label" x="${x + barWidth / 2}" y="${Math.max(14, y - 6)}" text-anchor="middle">${Math.round(point.amount / 1000)}千</text>` : '';
+        return `<rect class="data-bar" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="3"><title>${escapeHtml(point.label)}: ${yen.format(point.amount)}</title></rect>${valueLabel}${tick ? `<text x="${x + barWidth / 2}" y="${height - 24}" text-anchor="middle">${escapeHtml(point.label)}</text>` : ''}`;
+    }).join('');
+    document.getElementById('results').innerHTML = `<div class="chart-area"><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(formatPeriod())}の支出グラフ">${grid}<line class="axis-line" x1="${margin.left}" y1="${margin.top + chartHeight}" x2="${width - margin.right}" y2="${margin.top + chartHeight}"></line>${bars}</svg></div>`;
+}
+
+function emptyState() {
+    document.getElementById('results').innerHTML = '<div class="empty-state"><strong>表示できる記録がありません</strong>カテゴリの選択または期間を変更してください。</div>';
+}
+
+function render() {
+    const items = currentTransactions();
+    const total = items.reduce((sum, item) => sum + item.amount, 0);
+    document.getElementById('source-name').textContent = `データ: ${zaimData.source}`;
+    document.getElementById('summary-label').textContent = `${formatPeriod()}の支出`;
+    document.getElementById('summary-total').innerHTML = `${yen.format(total)}<small>・${items.length.toLocaleString('ja-JP')}件</small>`;
+    const categorySelection = `${selectedCategories.size} / ${categories.length}カテゴリを選択中`;
+    const subcategorySelection = selectedCategories.has(FOOD_CATEGORY) && selectedFoodSubcategories.size < foodSubcategories.length
+        ? `・食費 ${selectedFoodSubcategories.size}/${foodSubcategories.length}内訳`
+        : '';
+    document.getElementById('results-count').textContent = categorySelection + subcategorySelection;
+    renderNavigation();
+    renderFilters();
+
+    if (state.view === 'chart') renderChart(items);
+    else if (state.period === 'month') renderMonthTable(items);
+    else renderAggregateTable(items);
+
+    document.querySelectorAll('[data-view]').forEach(button => {
+        const active = button.dataset.view === state.view;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    savePreferences();
+}
+
+document.querySelectorAll('.period-button').forEach(button => button.addEventListener('click', () => {
+    state.period = button.dataset.period;
+    render();
+}));
+document.getElementById('period-nav').addEventListener('click', event => {
+    const button = event.target.closest('[data-step]');
+    if (!button) return;
+    const choices = state.period === 'year' ? years : months;
+    const current = state.period === 'year' ? state.year : state.month;
+    const next = choices[choices.indexOf(current) + Number(button.dataset.step)];
+    if (next) {
+        if (state.period === 'year') setYear(next);
+        else {
+            state.month = next;
+            state.year = next.slice(0, 4);
+        }
+        render();
+    }
+});
+document.getElementById('period-nav').addEventListener('change', event => {
+    if (event.target.id === 'month-year-select') {
+        setYear(event.target.value);
+    } else if (event.target.id === 'period-select' && state.period === 'year') {
+        setYear(event.target.value);
+    } else if (event.target.id === 'period-select') {
+        state.month = event.target.value;
+        state.year = state.month.slice(0, 4);
+    } else return;
+    render();
+});
+document.getElementById('category-filters').addEventListener('change', event => {
+    if (event.target.type !== 'checkbox') return;
+    if (event.target.dataset.filterType === 'subcategory') {
+        if (event.target.checked) selectedFoodSubcategories.add(event.target.dataset.subcategory);
+        else selectedFoodSubcategories.delete(event.target.dataset.subcategory);
+        if (selectedFoodSubcategories.size > 0) selectedCategories.add(FOOD_CATEGORY);
+        else selectedCategories.delete(FOOD_CATEGORY);
+    } else {
+        const category = event.target.dataset.category;
+        if (event.target.checked) {
+            selectedCategories.add(category);
+            if (category === FOOD_CATEGORY) foodSubcategories.forEach(subcategory => selectedFoodSubcategories.add(subcategory));
+        } else {
+            selectedCategories.delete(category);
+            if (category === FOOD_CATEGORY) selectedFoodSubcategories.clear();
+        }
+    }
+    render();
+});
+document.getElementById('select-all').addEventListener('click', () => {
+    categories.forEach(category => selectedCategories.add(category));
+    foodSubcategories.forEach(subcategory => selectedFoodSubcategories.add(subcategory));
+    render();
+});
+document.getElementById('select-none').addEventListener('click', () => {
+    selectedCategories.clear();
+    selectedFoodSubcategories.clear();
+    render();
+});
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+    state.view = button.dataset.view;
+    render();
+}));
+
+document.getElementById('results').addEventListener('pointerdown', event => {
+    const handle = event.target.closest('.column-resizer');
+    if (!handle) return;
+    const table = handle.closest('table');
+    const type = table.classList.contains('month-table') ? 'month' : 'aggregate';
+    const index = Number(handle.dataset.columnIndex);
+    const tableWidth = table.getBoundingClientRect().width;
+    const naturalTableWidth = Math.max(MIN_TABLE_WIDTHS[type], table.parentElement.clientWidth);
+    const startX = event.clientX;
+    const startingWidths = columnWidths[type].slice();
+    const isTrailingBoundary = type === 'month' && handle.classList.contains('column-resizer-left');
+    const onMove = moveEvent => {
+        const delta = moveEvent.clientX - startX;
+        if (isTrailingBoundary) {
+            resizeTrailingColumnBoundary(table, index, delta, startingWidths, tableWidth, naturalTableWidth);
+        } else {
+            resizeColumnPair(table, type, index, delta / tableWidth * 100, startingWidths);
+        }
+    };
+    const onFinish = () => {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onFinish);
+        handle.removeEventListener('pointercancel', onFinish);
+        savePreferences();
+    };
+
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onFinish);
+    handle.addEventListener('pointercancel', onFinish);
+});
+document.getElementById('results').addEventListener('keydown', event => {
+    const handle = event.target.closest('.column-resizer');
+    if (!handle || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const table = handle.closest('table');
+    const type = table.classList.contains('month-table') ? 'month' : 'aggregate';
+    const index = Number(handle.dataset.columnIndex);
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    if (type === 'month' && handle.classList.contains('column-resizer-left')) {
+        const tableWidth = table.getBoundingClientRect().width;
+        const naturalTableWidth = Math.max(MIN_TABLE_WIDTHS[type], table.parentElement.clientWidth);
+        resizeTrailingColumnBoundary(
+            table,
+            index,
+            direction * tableWidth / 100 * (event.shiftKey ? 5 : 1),
+            columnWidths.month.slice(),
+            tableWidth,
+            naturalTableWidth
+        );
+    } else {
+        resizeColumnPair(table, type, index, direction * (event.shiftKey ? 5 : 1));
+    }
+    savePreferences();
+    event.preventDefault();
+});
+
+render();
+</script>
+</body>
+</html>
