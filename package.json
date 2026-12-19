@@ -5,6 +5,7 @@
   "description": "Zaimの支出履歴を表示するローカルWebアプリ",
   "scripts": {
     "generate": "node generate.js",
-    "start": "npm run generate"
+    "start": "npm run generate",
+    "test": "node --test"
   }
 }

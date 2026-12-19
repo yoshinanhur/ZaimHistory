@@ -99,17 +99,51 @@ function loadTransactions(filePath) {
     return transactions;
 }
 
-function buildData() {
-    const csvFiles = fs.readdirSync(dataDir)
+function transactionKey(transaction) {
+    return JSON.stringify([
+        transaction.date,
+        transaction.category,
+        transaction.subcategory,
+        transaction.item,
+        transaction.memo,
+        transaction.shop,
+        transaction.amount
+    ]);
+}
+
+function buildData(sourceDir = dataDir) {
+    const csvFiles = fs.readdirSync(sourceDir)
         .filter(fileName => path.extname(fileName).toLowerCase() === '.csv')
         .sort();
     if (csvFiles.length === 0) throw new Error('DataフォルダにCSVファイルがありません。');
 
-    const source = csvFiles[csvFiles.length - 1];
-    const transactions = loadTransactions(path.join(dataDir, source));
-    if (transactions.length === 0) throw new Error(`${source}: 支出データがありません。`);
+    const transactions = [];
+    const maxOccurrences = new Map();
+    let totalCount = 0;
+
+    csvFiles.forEach(fileName => {
+        const fileOccurrences = new Map();
+        const fileTransactions = loadTransactions(path.join(sourceDir, fileName));
+        fileTransactions.forEach(transaction => {
+            totalCount += 1;
+            const key = transactionKey(transaction);
+            const occurrence = (fileOccurrences.get(key) || 0) + 1;
+            fileOccurrences.set(key, occurrence);
+
+            if (occurrence > (maxOccurrences.get(key) || 0)) {
+                transactions.push(transaction);
+                maxOccurrences.set(key, occurrence);
+            }
+        });
+    });
+
+    if (transactions.length === 0) throw new Error('CSVファイル全体から支出データが見つかりません。');
     transactions.sort((a, b) => a.date.localeCompare(b.date) || a.shop.localeCompare(b.shop, 'ja'));
-    return { source, transactions };
+    return {
+        source: csvFiles.length === 1 ? csvFiles[0] : `${csvFiles.length} CSVファイルを統合`,
+        duplicateCount: totalCount - transactions.length,
+        transactions
+    };
 }
 
 function generate() {
@@ -120,12 +154,16 @@ function generate() {
 
     const safeJson = JSON.stringify(data).replace(/</g, '\\u003c');
     fs.writeFileSync(outputPath, template.replace(marker, safeJson), 'utf8');
-    console.log(`Generated index.html: ${data.transactions.length} transactions from ${data.source}`);
+    console.log(`Generated index.html: ${data.transactions.length} transactions from ${data.source} (${data.duplicateCount} duplicates removed)`);
 }
 
-try {
-    generate();
-} catch (error) {
-    console.error(`生成に失敗しました: ${error.message}`);
-    process.exitCode = 1;
+if (require.main === module) {
+    try {
+        generate();
+    } catch (error) {
+        console.error(`生成に失敗しました: ${error.message}`);
+        process.exitCode = 1;
+    }
 }
+
+module.exports = { buildData };
